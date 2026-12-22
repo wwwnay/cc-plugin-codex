@@ -28,6 +28,12 @@ $cc:plan --background design a retry layer for the webhook worker
 $cc:plan --resume-last focus on rollout and rollback
 ```
 
+## Request tips
+
+- State the outcome you want and any constraints that are not obvious from the repository.
+- Mention what should stay unchanged when compatibility or scope matters.
+- For broad planning work, prefer `--background` so the Codex thread can keep going; use `--resume-last` to refine the previous plan.
+
 Companion defaults: model=CC_PLUGIN_CODEX_DEFAULT_MODEL (otherwise opus), and effort=CC_PLUGIN_CODEX_DEFAULT_EFFORT (otherwise omitted). The companion forwards `--effort` only when the user passes it or that variable is set, so `fable`, `opus`, `sonnet`, and `haiku` each keep Claude Code's own effort default when neither is set. Claude Code owns which effort levels each model supports.
 
 When the user omits `--model`, omit it from the companion command so the configured default can apply.

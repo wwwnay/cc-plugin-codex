@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.2.2
+
+### Docs
+
+- Add request-writing tips to the `$cc:plan` skill for clearer plans and smoother follow-ups.
+
 ## v2.2.1
 
 ### Docs

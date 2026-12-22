@@ -1166,6 +1166,114 @@ rl.on("line", (line) => {
     }
   });
 
+  it("runs plan read-only with planning guidance and records a plan job", () => {
+    const testEnv = createTestEnvironment();
+
+    try {
+      const argsFile = path.join(testEnv.rootDir, "plan-args.json");
+      const result = runCompanion(
+        [
+          "plan",
+          "--cwd",
+          testEnv.workspaceDir,
+          "--model",
+          "Sonnet",
+          "--effort",
+          "high",
+          "--quiet-progress",
+          "add caching to the API delay=20",
+        ],
+        {
+          env: {
+            ...testEnv.env,
+            CLAUDE_ARGS_FILE: argsFile,
+          },
+        }
+      );
+
+      assert.match(result.stdout, /read-only planning partner/);
+      assert.match(result.stdout, /add caching to the API delay=20/);
+      assert.match(result.stdout, /Do not implement the plan/);
+
+      const args = JSON.parse(fs.readFileSync(argsFile, "utf8"));
+      assert.equal(args[args.indexOf("--model") + 1], "sonnet");
+      assert.equal(args[args.indexOf("--effort") + 1], "high");
+      assert.equal(args[args.indexOf("--permission-mode") + 1], "dontAsk");
+      assert.ok(args.includes("--settings"));
+      assert.equal(args.includes("bypassPermissions"), false);
+
+      const allowedTools = args.flatMap((value, index) =>
+        value === "--allowedTools" ? [args[index + 1]] : []
+      );
+      assert.ok(allowedTools.includes("Read"));
+      assert.ok(allowedTools.includes("Glob"));
+      assert.ok(allowedTools.includes("Grep"));
+      assert.ok(!allowedTools.includes("Write"));
+      assert.ok(!allowedTools.includes("Edit"));
+
+      const jobs = listStoredJobs(testEnv);
+      assert.equal(jobs.length, 1);
+      assert.equal(jobs[0].kind, "plan");
+      assert.equal(jobs[0].kindLabel, "plan");
+      assert.equal(jobs[0].jobClass, "task");
+      assert.equal(jobs[0].title, "Claude Code Plan");
+      assert.equal(jobs[0].write, false);
+      assert.equal(jobs[0].status, "completed");
+      assert.match(jobs[0].result.rawOutput, /add caching to the API delay=20/);
+    } finally {
+      cleanupTestEnvironment(testEnv);
+    }
+  });
+
+  it("rejects --write before plan starts a Claude run", () => {
+    const testEnv = createTestEnvironment();
+
+    try {
+      const result = runCompanionExpectFailure([
+        "plan",
+        "--cwd",
+        testEnv.workspaceDir,
+        "--write",
+        "edit the repository",
+      ]);
+
+      assert.match(result.stderr, /read-only/);
+      assert.match(result.stderr, /--write/);
+      assert.match(result.stderr, /\$cc:rescue/);
+      assert.equal(listStoredJobs(testEnv).length, 0);
+    } finally {
+      cleanupTestEnvironment(testEnv);
+    }
+  });
+
+  it("runs plan as a tracked background job", async () => {
+    const testEnv = createTestEnvironment();
+
+    try {
+      const launch = await runCompanionAsyncJson(
+        [
+          "plan",
+          "--cwd",
+          testEnv.workspaceDir,
+          "--background",
+          "--json",
+          "background plan delay=20",
+        ],
+        { env: testEnv.env }
+      );
+
+      assert.equal(launch.status, "queued");
+      const terminal = await waitForTerminalResult(testEnv, launch.jobId, testEnv.env);
+      assert.equal(terminal.job.status, "completed");
+      assert.equal(terminal.job.kind, "plan");
+      assert.equal(terminal.job.title, "Claude Code Plan");
+      assert.equal(terminal.storedJob.result.rawOutput.includes("read-only planning partner"), true);
+      assert.equal(terminal.storedJob.result.rawOutput.includes("background plan delay=20"), true);
+    } finally {
+      cleanupTestEnvironment(testEnv);
+    }
+  });
+
   it("omits --effort for every friendly model alias by default", () => {
     const testEnv = createTestEnvironment();
 

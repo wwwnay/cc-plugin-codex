@@ -52,6 +52,7 @@ function filterJobsForCurrentSession(jobs, options = {}) {
 function getJobTypeLabel(job) {
   if (typeof job.kindLabel === "string" && job.kindLabel) return job.kindLabel;
   if (job.kind === "adversarial-review") return "adversarial-review";
+  if (job.kind === "plan") return "plan";
   if (job.jobClass === "review") return "review";
   if (job.jobClass === "task") return "rescue";
   if (job.kind === "review") return "review";

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- Add `$cc:plan`, a read-only delegation that asks Claude Code for an evidence-based implementation plan before any code is edited. It supports foreground and tracked background jobs, resuming prior Claude Code task sessions, model/effort selection, and prompt files, and refuses `--write`.
+
 ## v2.1.0
 
 ### Features

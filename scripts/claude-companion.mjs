@@ -18,7 +18,7 @@
  * - Review gate matches upstream setup semantics: Stop hook runs when enabled
  *
  * Subcommands:
- *   setup, review, adversarial-review, task, task-worker,
+ *   setup, review, adversarial-review, task, task-worker, plan,
  *   transfer, status, result, cancel, task-resume-candidate
  */
 
@@ -148,6 +148,7 @@ function printUsage() {
       "  node scripts/claude-companion.mjs review [--wait|--background] [--base <ref>] [--scope <auto|working-tree|branch>] [--model <model>] [--effort <low|medium|high|xhigh|max>]",
       "  node scripts/claude-companion.mjs adversarial-review [--wait|--background] [--base <ref>] [--scope <auto|working-tree|branch>] [--model <model>] [--effort <low|medium|high|xhigh|max>] [focus text]",
       "  node scripts/claude-companion.mjs task [--background] [--write] [--resume-last|--resume|--fresh] [--model <model>] [--effort <low|medium|high|xhigh|max>] [prompt]",
+      "  node scripts/claude-companion.mjs plan [--background] [--resume-last|--resume|--fresh] [--model <model>] [--effort <low|medium|high|xhigh|max>] [request]",
       "  node scripts/claude-companion.mjs transfer [--thread <id>] [--model <model>] [--effort <low|medium|high|xhigh|max>]",
       "  node scripts/claude-companion.mjs status [job-id] [--all] [--json]",
       "  node scripts/claude-companion.mjs result [job-id] [--json]",
@@ -880,7 +881,21 @@ async function executeReviewRun(request) {
 // Task execution
 // ---------------------------------------------------------------------------
 
-function buildTaskRunMetadata({ prompt, resumeLast = false }) {
+function buildPlanPrompt(userRequest) {
+  const template = loadPromptTemplate(ROOT_DIR, "plan");
+  return interpolateTemplate(template, {
+    USER_REQUEST: userRequest
+  });
+}
+
+function buildTaskRunMetadata({ prompt, resumeLast = false, plan = false }) {
+  if (plan) {
+    const title = resumeLast ? "Claude Code Plan Resume" : "Claude Code Plan";
+    return {
+      title,
+      summary: shorten(prompt || (resumeLast ? "Continue previous plan" : "Implementation plan"))
+    };
+  }
   if (
     !resumeLast &&
     String(prompt ?? "").includes(STOP_REVIEW_TASK_MARKER)
@@ -919,7 +934,8 @@ async function executeTaskRun(request) {
 
   const taskMetadata = buildTaskRunMetadata({
     prompt: request.prompt,
-    resumeLast: request.resumeLast
+    resumeLast: request.resumeLast,
+    plan: Boolean(request.plan)
   });
 
   // Sandbox mode mirrors Codex conventions:
@@ -952,7 +968,8 @@ async function executeTaskRun(request) {
     throw new Error("Provide a prompt, a prompt file, piped stdin, or use --resume-last.");
   }
 
-  const prompt = request.prompt || "Continue where you left off.";
+  const rawPrompt = request.prompt || "Continue where you left off.";
+  const prompt = request.plan ? buildPlanPrompt(rawPrompt) : rawPrompt;
   let result;
   try {
     result = await runClaudeTurn(workspaceRoot, prompt, {
@@ -1026,6 +1043,9 @@ function buildReviewJobMetadata(reviewName, target) {
 function getJobKindLabel(kind, jobClass) {
   if (kind === "adversarial-review") {
     return "adversarial-review";
+  }
+  if (kind === "plan") {
+    return "plan";
   }
   return jobClass === "review" ? "review" : "rescue";
 }
@@ -1180,11 +1200,12 @@ function buildTaskJob(
   taskMetadata,
   write,
   ownerSessionId = null,
-  explicitJobId = null
+  explicitJobId = null,
+  plan = false
 ) {
   return createCompanionJob({
-    prefix: "task",
-    kind: "task",
+    prefix: plan ? "plan" : "task",
+    kind: plan ? "plan" : "task",
     title: taskMetadata.title,
     workspaceRoot,
     jobClass: "task",
@@ -1201,6 +1222,7 @@ function buildTaskRequest({
   effort,
   prompt,
   write,
+  plan,
   resumeLast,
   resumeSessionId,
   jobId,
@@ -1213,6 +1235,7 @@ function buildTaskRequest({
     effort,
     prompt,
     write,
+    plan: Boolean(plan),
     resumeLast,
     resumeSessionId,
     jobId,
@@ -1552,6 +1575,14 @@ async function handleAdversarialReview(argv) {
 }
 
 async function handleTask(argv) {
+  await handleTaskLike(argv, { plan: false });
+}
+
+async function handlePlan(argv) {
+  await handleTaskLike(argv, { plan: true });
+}
+
+async function handleTaskLike(argv, { plan }) {
   const { options, positionals } = parseCommandInput(argv, {
     valueOptions: ["model", "effort", "cwd", "prompt-file", "view-state", "owner-session-id", "job-id"],
     booleanOptions: [
@@ -1567,6 +1598,12 @@ async function handleTask(argv) {
       m: "model"
     }
   });
+
+  if (plan && options.write) {
+    throw new Error(
+      "$cc:plan is read-only and does not accept --write. Use $cc:rescue when Claude Code should edit files."
+    );
+  }
 
   const cwd = resolveCommandCwd(options);
   const workspaceRoot = resolveCommandWorkspace(options);
@@ -1598,14 +1635,15 @@ async function handleTask(argv) {
   const taskProjectSettings = settingSourcesForRun(taskRepoRoot, "task");
   const claudeVersion = ensureClaudeReady(cwd, taskProjectSettings.settingSources);
 
-  const write = Boolean(options.write);
+  const write = plan ? false : Boolean(options.write);
   const ownerSessionId = resolveOwnerSessionId(options["owner-session-id"]);
   const explicitJobId = resolveExplicitJobId(options["job-id"], workspaceRoot);
   await withReleasedReservation(workspaceRoot, explicitJobId, async () => {
-    assertDelegationAllowed(workspaceRoot, ownerSessionId, "task");
+    assertDelegationAllowed(workspaceRoot, ownerSessionId, plan ? "plan" : "task");
     const taskMetadata = buildTaskRunMetadata({
       prompt,
-      resumeLast
+      resumeLast,
+      plan
     });
     alignCurrentSessionToOwner(workspaceRoot, ownerSessionId);
 
@@ -1629,7 +1667,8 @@ async function handleTask(argv) {
       taskMetadata,
       write,
       ownerSessionId,
-      explicitJobId
+      explicitJobId,
+      plan
     );
 
     if (options.background) {
@@ -1639,6 +1678,7 @@ async function handleTask(argv) {
         effort,
         prompt,
         write,
+        plan,
         resumeLast,
         resumeSessionId,
         jobId: job.id,
@@ -1663,6 +1703,7 @@ async function handleTask(argv) {
           effort,
           prompt,
           write,
+          plan,
           resumeLast,
           resumeSessionId,
           onSpawn,
@@ -2116,6 +2157,9 @@ async function main() {
       break;
     case "task":
       await handleTask(argv);
+      break;
+    case "plan":
+      await handlePlan(argv);
       break;
     case "task-worker":
       await handleTaskWorker(argv);

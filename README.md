@@ -22,9 +22,9 @@
 
 ## What Is This?
 
-`cc-plugin-codex` turns Codex into a host for Claude Code work. **Codex stays in charge of the thread. Claude Code does the review and rescue work.** `$cc:transfer` is the other direction: it saves the current Codex thread as a Claude Code session you can resume.
+`cc-plugin-codex` turns Codex into a host for Claude Code work. **Codex stays in charge of the thread. Claude Code does the review, planning, and rescue work.** `$cc:transfer` is the other direction: it saves the current Codex thread as a Claude Code session you can resume.
 
-It adds eight commands: `$cc:review`, `$cc:adversarial-review`, `$cc:rescue`, `$cc:transfer`, `$cc:status`, `$cc:result`, `$cc:cancel`, and `$cc:setup`. Background work runs in Codex subagents and is tracked as jobs you can inspect, open, and cancel. An optional turn-end review gate is included.
+It adds nine commands: `$cc:review`, `$cc:adversarial-review`, `$cc:plan`, `$cc:rescue`, `$cc:transfer`, `$cc:status`, `$cc:result`, `$cc:cancel`, and `$cc:setup`. Background work runs in Codex subagents and is tracked as jobs you can inspect, open, and cancel. An optional turn-end review gate is included.
 
 It follows the shape of [openai/codex-plugin-cc](https://github.com/openai/codex-plugin-cc), in the opposite direction.
 
@@ -63,6 +63,7 @@ On Windows, use the marketplace or `npx` path. Codex treats native Windows as ex
 | --- | --- |
 | `$cc:review` | Read-only Claude Code review of your changes |
 | `$cc:adversarial-review` | Review that challenges the approach, tradeoffs, and hidden assumptions |
+| `$cc:plan` | Read-only Claude Code implementation plan for a task before any edits |
 | `$cc:rescue` | Hand a task to Claude Code: bugs, fixes, investigations, follow-ups |
 | `$cc:transfer` | Create a resumable Claude Code session from the current Codex thread |
 | `$cc:status` | List running and recent jobs, or inspect one |
@@ -70,7 +71,7 @@ On Windows, use the marketplace or `npx` path. Codex treats native Windows as ex
 | `$cc:cancel` | Cancel an active background job, or retry one left in `cancel_failed` |
 | `$cc:setup` | Verify install, auth, and hooks; toggle the review gate |
 
-Use `$cc:review` for a plain correctness review, `$cc:adversarial-review` for risky config, migration, or design changes, `$cc:rescue` when Claude should investigate or change code, and `$cc:transfer` when you want to continue this Codex thread in Claude Code.
+Use `$cc:review` for a plain correctness review, `$cc:adversarial-review` for risky config, migration, or design changes, `$cc:plan` when you want an implementation plan before editing, `$cc:rescue` when Claude should investigate or change code, and `$cc:transfer` when you want to continue this Codex thread in Claude Code.
 
 ### `$cc:review`
 
@@ -111,6 +112,26 @@ $cc:rescue --background investigate the regression
 | `--prompt-file <path>` | Read the task from a file |
 
 Without `--resume` or `--fresh`, rescue asks once whether to continue a resumable Claude session. Phrasing like "continue the last run" or "start over" guides the choice.
+
+### `$cc:plan`
+
+```text
+$cc:plan add rate limiting to the public API
+$cc:plan --background design a retry layer for the webhook worker
+$cc:plan --resume-last tighten the migration steps
+```
+
+Plan delegates to Claude Code in read-only mode. Claude inspects the repository and returns an implementation plan covering goals, relevant current state, the recommended approach in execution order, risks, validation, and open questions. It does not edit files or run state-changing commands, and `$cc:plan --write` is refused; use `$cc:rescue` when Claude should implement.
+
+| Flag | Description |
+| --- | --- |
+| `--background` / `--wait` | Run as a tracked background job, or in the foreground |
+| `--resume` (`--resume-last`) | Continue the most recent Claude Code task session |
+| `--fresh` | Start a new plan session (default) |
+| `--model <model>`, `--effort <level>` | See [Models and effort](#models-and-effort) |
+| `--prompt-file <path>` | Read the planning request from a file |
+
+The request text is required unless resuming. Planning uses the same user-level project-settings isolation as rescue: repository hooks, `env`, and `.mcp.json` are not loaded when the checkout changes project config. The companion prints a note when that happens.
 
 ### `$cc:transfer`
 
@@ -189,7 +210,7 @@ Known limits:
 
 ## Background Jobs
 
-Every review and rescue command accepts `--background`. The parent Codex thread keeps going while a Codex subagent runs the Claude command and records it as a job.
+Every review, plan, and rescue command accepts `--background`. The parent Codex thread keeps going while a Codex subagent runs the Claude command and records it as a job.
 
 - **Ownership.** Jobs belong to the user-facing Codex session, even when a subagent does the work, so plain `$cc:status` and `$cc:result` follow your thread.
 - **Completion nudge.** When the job finishes, the subagent tries to tell the parent which `$cc:result <job-id>` to open. It is best effort.

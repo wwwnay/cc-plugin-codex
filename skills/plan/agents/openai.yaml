@@ -1,0 +1,5 @@
+interface:
+  display_name: "Claude Code Plan"
+  short_description: "Args: --background, --wait, --resume, --resume-last, --fresh, --model <model>, --effort <low|medium|high|xhigh|max>, --prompt-file <path>, [request text]. Ask Claude Code for a read-only implementation plan."
+policy:
+  allow_implicit_invocation: false

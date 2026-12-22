@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.2.1
+
+### Docs
+
+- Expand the `$cc:plan` skill with runnable usage examples for foreground, background, and resume workflows.
+
 ## v2.2.0
 
 ### Features

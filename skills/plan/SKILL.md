@@ -20,6 +20,14 @@ Supported arguments: `--background`, `--wait`, `--resume`, `--resume-last`, `--f
 
 The companion `plan` command is always read-only. Reject `--write`; never add it. The plan prompt asks Claude to return goals, relevant current state, an ordered approach, risks, validation, and open questions. Keep the user's request text; do not turn it into a different task.
 
+## Examples
+
+```text
+$cc:plan add rate limiting to the public API
+$cc:plan --background design a retry layer for the webhook worker
+$cc:plan --resume-last focus on rollout and rollback
+```
+
 Companion defaults: model=CC_PLUGIN_CODEX_DEFAULT_MODEL (otherwise opus), and effort=CC_PLUGIN_CODEX_DEFAULT_EFFORT (otherwise omitted). The companion forwards `--effort` only when the user passes it or that variable is set, so `fable`, `opus`, `sonnet`, and `haiku` each keep Claude Code's own effort default when neither is set. Claude Code owns which effort levels each model supports.
 
 When the user omits `--model`, omit it from the companion command so the configured default can apply.
